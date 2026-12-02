@@ -13,13 +13,13 @@ on:
         default: ""
     secrets:
       ANDROID_KEYSTORE_BASE64:
-        required: false
+        required: true
       ANDROID_KEYSTORE_PASSWORD:
-        required: false
+        required: true
       ANDROID_KEY_ALIAS:
-        required: false
+        required: true
       ANDROID_KEY_PASSWORD:
-        required: false
+        required: true
 
   workflow_dispatch:
     inputs:
@@ -130,8 +130,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          allow-insecure-protocol: false
-          gradle-home-cache-cleanup: true
+          cache-cleanup: on-success
 
       # Explicitly override v3's deprecated default package list.
       - name: Setup Android SDK
@@ -166,21 +165,30 @@ jobs:
           cp /tmp/vz/Vazirmatn-Regular.ttf assets/fonts/fa.ttf
           cp /tmp/vz/OFL.txt assets/fonts/LICENSE-vazirmatn.txt
 
-      - name: Decode signing key (optional)
+      - name: Decode release signing key
         env:
           KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KS_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -n "${KS:-}" ]; then
-            printf '%s' "$KS" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          set -euo pipefail
 
-            echo "LIQ_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
-            echo "LIQ_KEYSTORE_PASSWORD=$KS_PASSWORD" >> "$GITHUB_ENV"
-            echo "LIQ_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
-            echo "LIQ_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
-          fi
+          : "${KS:?Missing ANDROID_KEYSTORE_BASE64}"
+          : "${KS_PASSWORD:?Missing ANDROID_KEYSTORE_PASSWORD}"
+          : "${KEY_ALIAS:?Missing ANDROID_KEY_ALIAS}"
+          : "${KEY_PASSWORD:?Missing ANDROID_KEY_PASSWORD}"
+
+          printf '%s' "$KS" | base64 --decode > "$RUNNER_TEMP/release.p12"
+
+          test -s "$RUNNER_TEMP/release.p12"
+
+          {
+            echo "LIQ_KEYSTORE=$RUNNER_TEMP/release.p12"
+            echo "LIQ_KEYSTORE_PASSWORD=$KS_PASSWORD"
+            echo "LIQ_KEY_ALIAS=$KEY_ALIAS"
+            echo "LIQ_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
 
       - name: Build release APK and AAB
         env:
