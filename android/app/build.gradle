@@ -45,22 +45,35 @@ android {
 
     // Release signing: use LIQ_KEYSTORE* secrets when present (Play Store / your own key); otherwise the
     // debug key, which still produces an APK you can install directly.
+    // Release signing configuration
+
+    // Release signing configuration
+    def releaseKeystore = System.getenv('LIQ_KEYSTORE')
+
     signingConfigs {
         release {
-            if (System.getenv('LIQ_KEYSTORE')) {
-                storeFile file(System.getenv('LIQ_KEYSTORE'))
+            if (releaseKeystore) {
+                storeFile file(releaseKeystore)
                 storePassword System.getenv('LIQ_KEYSTORE_PASSWORD')
                 keyAlias System.getenv('LIQ_KEY_ALIAS')
                 keyPassword System.getenv('LIQ_KEY_PASSWORD')
+                storeType 'PKCS12'
             }
         }
     }
+
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig System.getenv('LIQ_KEYSTORE') ? signingConfigs.release : signingConfigs.debug
+
+            signingConfig = (
+                releaseKeystore
+                    ? signingConfigs.release
+                    : signingConfigs.debug
+            )
         }
     }
+
     lint {
         abortOnError false
         checkReleaseBuilds false
