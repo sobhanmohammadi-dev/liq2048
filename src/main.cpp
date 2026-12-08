@@ -4,7 +4,7 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "core/App.hpp"
+#include "app/App.hpp"
 #include "core/Version.hpp"
 
 static void usage() {

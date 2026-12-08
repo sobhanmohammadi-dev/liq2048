@@ -6,6 +6,9 @@
 
 namespace liq::platform {
 
+// A file name that cannot escape its directory: letters, digits, '-', '_' and '.', at most 96 characters, no leading dot.
+std::string safeFileName(const std::string& in);
+
 // Reads a whole file; empty when missing or larger than maxBytes (default 64 MiB), so a hostile file cannot exhaust memory.
 std::vector<unsigned char> readFile(const std::string& path, size_t maxBytes = size_t(64) << 20);
 // Looks in <exe>/assets/, ./assets/ and the bare path (Android APK assets).

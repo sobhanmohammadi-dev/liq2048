@@ -36,6 +36,11 @@ inline int luminance(Color c) { return (c.r * 299 + c.g * 587 + c.b * 114) / 100
 enum class ModeId { Classic = 0, Timed, Target, Daily, Zen, Rain, Tide, Weekly, Puzzle, Battle, Mirror, BigBox, Madhouse, Blind };
 constexpr int kModeCount = 14;
 
+// Free-mode options. Plain enums live here (not in game/) so the save file can validate them without depending on the rules.
+enum Modifier { kModNone, kModLowG, kModHeavy, kModThick, kModBonus, kModWind, kModQuake, kModFog, kModRain, kModTide, kModMix, kModifierCount };
+enum Pot { kPotClassic, kPotPegs, kPotDivider, kPotFunnel, kPotLedges, kPotCount };
+
+
 enum class Align { Left, Center, Right };
 
 // What the blob rasterizer needs to draw one droplet: an ellipse (axes ra along the

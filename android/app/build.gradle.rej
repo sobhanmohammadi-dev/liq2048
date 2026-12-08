@@ -1,0 +1,12 @@
+diff a/android/app/build.gradle b/android/app/build.gradle	(rejected hunks)
+@@ -6,8 +6,8 @@ plugins {
+ // Java and native sides always match. CI clones it to android/SDL; locally run:
+ //   git clone --depth 1 --branch release-2.30.9 https://github.com/libsdl-org/SDL.git android/SDL
+ def sdlDir = (project.findProperty('sdlDir') ?: "${rootDir}/SDL").toString()
+-def liqVersion = (project.findProperty('liqVersion') ?: '1.10.0').toString()
+-def liqVersionCode = (project.findProperty('liqVersionCode') ?: '11000').toString().toInteger()
++def liqVersion = (project.findProperty('liqVersion') ?: '2.0.0').toString()
++def liqVersionCode = (project.findProperty('liqVersionCode') ?: '20000').toString().toInteger()
+ 
+ android {
+     namespace 'dev.sobhanmohammadi.liq2048'

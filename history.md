@@ -53,6 +53,7 @@ See `docs/ARCHITECTURE.md` for the diagram.
 | 1.9.1–1.9.4 | HUD fixes, image export, harder game, multi-step undo, CI build fixes |
 | 1.9.8–1.9.11 | Finger-sized touch, liquid-jump fix, obstacle pots, mazes, soak tests, predetermined drop bags |
 | 1.9.12 | Performance and security pass, layer checks, bigger default touch, this history |
+| 2.0.0 | Nine static libraries, strict dependency graph, tested touch pointer, security hardening |
 
 ## 5. Lessons the project taught
 
@@ -144,3 +145,6 @@ One entry per working day, taken from the git history (a day with several releas
 ### Day 14 — 2026-11-14
 - v1.9.10: obstacle pots, more maze kinds, physics soak and touch simulation tests
 - v1.9.11: predetermined drop bags with three-drop lookahead
+
+### Day 19 — 2026-11-18
+- v2.0.0: modular libraries, tested touch pointer, hardened builds and safe exports

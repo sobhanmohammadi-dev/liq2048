@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "core/Config.hpp"
-#include "core/CustomTheme.hpp"
+#include "ui/CustomTheme.hpp"
 #include "core/Platform.hpp"
 #include "core/Version.hpp"
 #include "game/Mode.hpp"
@@ -158,7 +158,7 @@ private:
     }
 
     void importFile(Ctx& c, const std::string& path) {
-        const auto d = platform::readFile(path);
+        const auto d = platform::readFile(path, size_t(256) << 10);
         CustomTheme t;
         if (!d.empty() && CustomTheme::parse(d.data(), d.size(), t)) {
             adopt(c, std::move(t));
@@ -213,7 +213,7 @@ private:
     void backup(Ctx& c) {
         c.save.store();
         const std::string src = platform::prefPath() + "save.txt";
-        const auto d = platform::readFile(src);
+        const auto d = platform::readFile(src, size_t(4) << 20);
         const std::string text(d.begin(), d.end());
         if (text.empty()) {
             say(c, "extras.fail", true);
@@ -236,7 +236,7 @@ private:
             return;
         }
         const std::string path = platform::prefPath() + "save.txt";
-        const auto old = platform::readFile(path);
+        const auto old = platform::readFile(path, size_t(4) << 20);
         platform::writeFile(platform::prefPath() + "save-before-restore.txt", std::string(old.begin(), old.end()));
         platform::writeFile(path, text);
         Save fresh;

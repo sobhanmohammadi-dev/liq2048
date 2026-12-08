@@ -1,0 +1,28 @@
+diff a/CHANGELOG.md b/CHANGELOG.md	(rejected hunks)
+@@ -8,6 +8,26 @@ All notable changes are documented here. The format follows
+ 
+ See [docs/ROADMAP.md](docs/ROADMAP.md) for what is planned next.
+ 
++## [2.0.0]
++### Architecture
++- The code base is now nine static libraries forming a strict dependency graph (`liq_base`, `liq_net`, `liq_i18n`, `liq_gfx`,
++  `liq_audio`, `liq_save`, `liq_game`, `liq_battle`, `liq_shell`); `liq_core` links them all. `App` moved to `src/app/`,
++  `CustomTheme` to `src/ui/`; the `Modifier` and `Pot` enums to `core/Types.hpp`, which removed the save <-> game cycle.
++  `tools/check_layers.py` enforces the same graph on `#include`s. Documented in `docs/ARCHITECTURE.md`.
++### Mobile touch
++- New `ui/Pointer` (tested): a finger the system takes away without an "up" event (gesture, palm, notification shade) is
++  released instead of leaving the pointer stuck and ignoring every later touch; a re-used finger id releases the old touch
++  first; a lost touch never counts as a click; second fingers never steal the pointer; coordinates are clamped and NaN dropped.
++### Security
++- Hardened builds: stack protector, `_FORTIFY_SOURCE=2`, PIE, full RELRO, non-executable stack (MSVC: `/GS /guard:cf`, ASLR, DEP).
++- No shell for the macOS clipboard export (argument vector via `execlp`); `platform::safeFileName` for exports.
++- Per-file size limits for save, theme, sound and font imports.
++- Android: `allowBackup=false`, `usesCleartextTraffic=false`. New threat model in `SECURITY.md`.
++### Performance
++- Profiled the physics (0.48 ms per fixed step with ~850 particles, 6 simulated liquids x 14 s): the solver is already a
++  counting-sort grid with a reused candidate list; a rewrite of the pair-geometry loop measured no gain and was not shipped.
++  The simulation is bit-identical to 1.10.0 (state hash `9ff9081507d24bfc` over the benchmark scenario).
++
+ ## [1.10.0]
+ ### Changed (core gameplay)
+ - **Contracts.** Classic, Daily, Weekly, Rain, Tide, Madhouse and Blind now play around two open contracts: "build this exact

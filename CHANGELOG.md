@@ -8,6 +8,16 @@ All notable changes are documented here. The format follows
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for what is planned next.
 
+## [2.0.0]
+### Architecture
+- Split the code into nine static libraries with a strict dependency graph; `liq_core` remains the umbrella target.
+- `App` lives in `src/app/`, `CustomTheme` in `src/ui/`, and shared `Modifier`/`Pot` enums live in `core/Types.hpp`.
+### Mobile touch
+- Added a separately testable pointer: lost touches are released, second fingers cannot steal the pointer, and the event queue is bounded.
+### Security
+- Hardened native builds, removed shell interpretation from macOS clipboard export, added safe export filenames and file-size limits,
+  and disabled Android backup and cleartext traffic.
+
 ## [1.9.13]
 ### Fixed
 - Windows (MSVC C4458): a local `cell` in the maze generator hid the class member; renamed.

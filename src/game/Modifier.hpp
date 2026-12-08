@@ -16,7 +16,6 @@
 
 namespace liq {
 
-enum Modifier { kModNone, kModLowG, kModHeavy, kModThick, kModBonus, kModWind, kModQuake, kModFog, kModRain, kModTide, kModMix, kModifierCount };
 constexpr int kBattleModifiers = 7;  // Battle offers the ones that only change the physics (none .. earthquake)
 
 inline const char* modifierKey(int m) {

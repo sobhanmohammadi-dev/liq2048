@@ -7,8 +7,6 @@
 #include <sstream>
 
 #include "core/Platform.hpp"
-#include "game/Modifier.hpp"
-#include "game/Pot.hpp"
 
 namespace liq {
 

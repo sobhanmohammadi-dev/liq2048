@@ -1,0 +1,27 @@
+diff a/src/core/Platform.cpp b/src/core/Platform.cpp	(rejected hunks)
+@@ -179,9 +196,22 @@ bool clipboardImage(const std::vector<unsigned char>& png, const unsigned char*
+ // handled in exportImage through LiqActivity.exportImage (MediaStore insert + clipboard URI)
+ #elif defined(__APPLE__)
+ bool clipboardImage(const std::string& pngPath) {
+-    if (pngPath.find_first_of("\"\\'") != std::string::npos) return false;
+-    const std::string cmd = "osascript -e 'set the clipboard to (read (POSIX file \"" + pngPath + "\") as \xC2\xAB" "class PNGf\xC2\xBB" ")' >/dev/null 2>&1";
+-    return std::system(cmd.c_str()) == 0;
++    if (pngPath.find_first_of("\"\\\n\r") != std::string::npos) return false;  // the path goes into an AppleScript string
++    const std::string script = "set the clipboard to (read (POSIX file \"" + pngPath + "\") as \xC2\xAB" "class PNGf\xC2\xBB" ")";
++    // No shell: the argument vector goes straight to execvp, so nothing in the path can be interpreted as a command.
++    const pid_t pid = fork();
++    if (pid < 0) return false;
++    if (pid == 0) {
++        const int nul = open("/dev/null", O_RDWR);
++        if (nul >= 0) {
++            dup2(nul, 1);
++            dup2(nul, 2);
++        }
++        execlp("osascript", "osascript", "-e", script.c_str(), static_cast<char*>(nullptr));
++        _exit(127);
++    }
++    int st = 0;
++    return waitpid(pid, &st, 0) == pid && WIFEXITED(st) && WEXITSTATUS(st) == 0;
+ }
+ #elif defined(__unix__)
+ bool clipboardImage(const std::vector<unsigned char>& png) {

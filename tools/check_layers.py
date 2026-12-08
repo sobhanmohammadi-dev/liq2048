@@ -6,17 +6,21 @@ Usage: python3 tools/check_layers.py   (run from the repository root; also run b
 import re, sys, pathlib
 
 # module -> modules it may include (besides itself). Lower layers first.
+# module -> modules it may include (besides itself). Mirrors the library graph in CMakeLists.txt, which is a strict DAG:
+#   base <- net, i18n, gfx, audio, save <- game <- battle <- shell (app, ui, scenes)
+# app, ui and scenes form one library (the shell: window loop, UI toolkit, screens) and may include each other.
 ALLOWED = {
-    "core":   {"gfx", "i18n", "save", "audio", "ui", "scenes", "game", "battle", "net"},  # App wires everything together
+    "core":   set(),
     "net":    {"core"},
     "i18n":   {"core"},
-    "gfx":    {"core", "i18n"},
+    "gfx":    {"core"},
     "audio":  {"core"},
-    "game":   {"core", "gfx", "i18n", "save"},  # Mode rules read stats and strings,
-    "save":   {"core", "game"},
-    "battle": {"core", "game", "net", "save"},
-    "ui":     {"core", "gfx", "i18n", "save", "audio", "scenes", "game"},
-    "scenes": {"core", "gfx", "i18n", "save", "audio", "ui", "game", "battle", "net"},
+    "save":   {"core"},
+    "game":   {"core", "i18n", "save"},
+    "battle": {"core", "net", "game", "save"},
+    "ui":     {"core", "gfx", "audio", "i18n", "save", "game", "battle", "net", "scenes", "app"},
+    "scenes": {"core", "gfx", "audio", "i18n", "save", "game", "battle", "net", "ui", "app"},
+    "app":    {"core", "gfx", "audio", "i18n", "save", "game", "battle", "net", "ui", "scenes"},
 }
 bad = []
 for f in sorted(pathlib.Path("src").rglob("*")):

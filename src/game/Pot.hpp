@@ -11,7 +11,6 @@
 
 namespace liq {
 
-enum Pot { kPotClassic, kPotPegs, kPotDivider, kPotFunnel, kPotLedges, kPotCount };
 
 inline const char* potKey(int p) {
     static const char* k[kPotCount] = {"pot.classic", "pot.pegs", "pot.divider", "pot.funnel", "pot.ledges"};
