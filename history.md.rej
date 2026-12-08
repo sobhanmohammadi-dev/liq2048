@@ -1,0 +1,17 @@
+diff a/history.md b/history.md	(rejected hunks)
+@@ -65,6 +65,7 @@ See `docs/ARCHITECTURE.md` for the diagram.
+ | 1.9.12 | Performance and security pass, layer checks, bigger default touch, this history |
+ | 1.9.13 | Bit-identical physics across compilers and platforms (no FMA, no libm hypot/sin/pow) |
+ | 1.10.0 | Contracts: the core loop is rebuilt around exact-number orders in a marked third of the tank |
++| 2.0.0 | Library architecture (nine static libraries, strict dependency graph), tested touch pointer, security hardening, threat model |
+ 
+ ## 5. Lessons the project taught
+ 
+@@ -166,4 +167,7 @@ One entry per working day, taken from the git history (a day with several releas
+ - v1.9.13: cross-platform deterministic physics (no FMA, no libm hypot/sin/pow), speed cap, MSVC C4458 fix
+ - v1.10.0: contracts — the core gameplay rebuilt around exact-number orders
+ 
++### Day 19 — 2026-11-18
++- v2.0.0: modular libraries, stuck-touch fix (Pointer), hardened builds, safe exports and file-size limits
++
+ <!-- author: add your own daily notes here, e.g. "Nov 13 — tested on my phone, the Back button dropped a drop" -->

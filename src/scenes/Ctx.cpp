@@ -37,7 +37,7 @@ std::string Ctx::themeName(int i) const {
 }
 
 void Ctx::loadCustom() {
-    const auto d = platform::readFile(platform::prefPath() + "custom.liqtheme");
+    const auto d = platform::readFile(platform::prefPath() + "custom.liqtheme", size_t(256) << 10);
     CustomTheme t;
     if (!d.empty() && CustomTheme::parse(d.data(), d.size(), t)) {
         custom = std::move(t);

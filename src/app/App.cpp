@@ -1,4 +1,5 @@
-#include "core/App.hpp"
+#include "app/App.hpp"
+#include "ui/Pointer.hpp"
 
 #include <SDL.h>
 
@@ -181,12 +182,8 @@ int App::run(const AppOptions& opt) {
         // Pointer queue (v1.9.0): every press / release / move of the mouse or the first finger is queued with its own
         // position. One press or release is handed to the game per frame, so a quick tap is always seen as two separate
         // frames (never a lost or merged click), and each edge carries the exact spot where it happened.
-        struct PtrEv {
-            int kind;  // 0 move, 1 down, 2 up
-            float x, y;
-        };
-        std::deque<PtrEv> ptrQ;
-        SDL_FingerID mainFinger = -1;
+        SDL_TouchID touchDev = 0;
+        Pointer ptr{float(cfg::kW), float(cfg::kH)};
         bool perfOverlay = false;
         float frameMs[90] = {};
         int frameIdx = 0;
@@ -229,44 +226,31 @@ int App::run(const AppOptions& opt) {
                         }
                         break;
                     case SDL_MOUSEMOTION:
-                        if (e.motion.which != SDL_TOUCH_MOUSEID) ptrQ.push_back({0, float(e.motion.x), float(e.motion.y)});
+                        if (e.motion.which != SDL_TOUCH_MOUSEID) ptr.mouseMove(float(e.motion.x), float(e.motion.y));
                         break;
                     case SDL_MOUSEBUTTONDOWN:
-                        if (e.button.button == SDL_BUTTON_LEFT && e.button.which != SDL_TOUCH_MOUSEID) ptrQ.push_back({1, float(e.button.x), float(e.button.y)});
+                        if (e.button.button == SDL_BUTTON_LEFT && e.button.which != SDL_TOUCH_MOUSEID) ptr.mouseDown(float(e.button.x), float(e.button.y));
                         break;
                     case SDL_MOUSEBUTTONUP:
-                        if (e.button.button == SDL_BUTTON_LEFT && e.button.which != SDL_TOUCH_MOUSEID) ptrQ.push_back({2, float(e.button.x), float(e.button.y)});
+                        if (e.button.button == SDL_BUTTON_LEFT && e.button.which != SDL_TOUCH_MOUSEID) ptr.mouseUp(float(e.button.x), float(e.button.y));
                         break;
                     case SDL_FINGERDOWN:
-                        if (mainFinger == -1) {
-                            mainFinger = e.tfinger.fingerId;
-                            float lx, ly;
-                            c.gfx.windowToLogical(e.tfinger.x, e.tfinger.y, lx, ly);
-                            ptrQ.push_back({1, lx, ly});
-                        }
-                        break;
                     case SDL_FINGERMOTION:
-                        if (e.tfinger.fingerId == mainFinger) {
-                            float lx, ly;
-                            c.gfx.windowToLogical(e.tfinger.x, e.tfinger.y, lx, ly);
-                            ptrQ.push_back({0, lx, ly});
-                        }
+                    case SDL_FINGERUP: {
+                        float lx, ly;
+                        c.gfx.windowToLogical(e.tfinger.x, e.tfinger.y, lx, ly);
+                        touchDev = e.tfinger.touchId;
+                        if (e.type == SDL_FINGERDOWN) ptr.fingerDown(e.tfinger.fingerId, lx, ly);
+                        else if (e.type == SDL_FINGERMOTION) ptr.fingerMotion(e.tfinger.fingerId, lx, ly);
+                        else ptr.fingerUp(e.tfinger.fingerId, lx, ly);
                         break;
-                    case SDL_FINGERUP:
-                        if (e.tfinger.fingerId == mainFinger) {
-                            mainFinger = -1;
-                            float lx, ly;
-                            c.gfx.windowToLogical(e.tfinger.x, e.tfinger.y, lx, ly);
-                            ptrQ.push_back({2, lx, ly});
-                        }
-                        break;
+                    }
                     case SDL_WINDOWEVENT:
                         if (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) hadFocus = true;
                         if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST && hadFocus && !shot) c.in.focusLost = true;
                         if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
                             hadFocus = false;
-                            mainFinger = -1;
-                            if (c.in.down) ptrQ.push_back({2, -100.f, -100.f});  // never leave a press stuck (released off-screen: no click)
+                            ptr.cancelAll(c.in.down);  // never leave a press stuck (released off-screen: no click)
                         }
                         break;
                     case SDL_KEYDOWN:
@@ -302,20 +286,15 @@ int App::run(const AppOptions& opt) {
                     default: break;
                 }
             }
-            for (bool edge = false; !ptrQ.empty() && !edge;) {  // apply queued pointer events, stopping after one press / release
-                const PtrEv p = ptrQ.front();
-                ptrQ.pop_front();
-                if (!std::isfinite(p.x) || !std::isfinite(p.y)) continue;
-                c.in.mx = std::max(-40.f, std::min(float(cfg::kW) + 40.f, p.x));
-                c.in.my = std::max(-40.f, std::min(float(cfg::kH) + 40.f, p.y));
-                if (p.kind == 1) c.in.down = c.in.pressed = edge = true;
-                else if (p.kind == 2) {
-                    c.in.down = false;
-                    c.in.released = edge = true;
-                }
-            }
-            if (ptrQ.size() > 64)  // never let a stalled frame build up a backlog (moves are expendable, edges are not)
-                ptrQ.erase(std::remove_if(ptrQ.begin(), ptrQ.end(), [](const PtrEv& p) { return p.kind == 0; }), ptrQ.end());
+            // A touch the system took away without telling us (gesture, palm, shade) must not leave the pointer stuck.
+            ptr.validate([&](Pointer::FingerId id) {
+                if (SDL_GetTouchDeviceType(touchDev) == SDL_TOUCH_DEVICE_INVALID) return true;  // cannot tell: assume it is there
+                for (int k = 0, n = SDL_GetNumTouchFingers(touchDev); k < n; ++k)
+                    if (const SDL_Finger* f = SDL_GetTouchFinger(touchDev, k))
+                        if (f->id == id) return true;
+                return false;
+            });
+            ptr.apply(c.in);
             const Uint8* ks = SDL_GetKeyboardState(nullptr);
             c.in.left = ks[SDL_SCANCODE_LEFT] || ks[SDL_SCANCODE_A];
             c.in.right = ks[SDL_SCANCODE_RIGHT] || ks[SDL_SCANCODE_D];

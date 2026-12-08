@@ -4,7 +4,7 @@
 #include <string>
 
 #include "audio/Audio.hpp"
-#include "core/CustomTheme.hpp"
+#include "ui/CustomTheme.hpp"
 #include "battle/Battle.hpp"
 #include "core/Config.hpp"
 #include "core/Themes.hpp"

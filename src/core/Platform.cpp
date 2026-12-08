@@ -3,6 +3,7 @@
 #include <SDL.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstring>
 #include <ctime>
@@ -19,6 +20,11 @@
 #include <jni.h>
 #elif defined(__unix__) || defined(__APPLE__)
 #include <csignal>
+#if !defined(_WIN32)
+#include <fcntl.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 #include <cstdio>
 #include <cstdlib>
 #endif
@@ -102,6 +108,17 @@ std::string systemLanguage() {
 bool isMobile() {
     const char* p = SDL_GetPlatform();
     return p && (std::strcmp(p, "Android") == 0 || std::strcmp(p, "iOS") == 0);
+}
+
+std::string safeFileName(const std::string& in) {
+    std::string out;
+    for (const char ch : in) {
+        const unsigned char u = static_cast<unsigned char>(ch);
+        if (std::isalnum(u) || ch == '-' || ch == '_' || ch == '.') out += ch;
+        if (out.size() >= 96) break;
+    }
+    while (!out.empty() && out.front() == '.') out.erase(out.begin());  // no hidden files, no ".."
+    return out.empty() ? std::string("liq2048.png") : out;
 }
 
 namespace {
@@ -192,12 +209,18 @@ bool clipboardImage(const std::string& pngPath) {
 #else  // macOS
 
 bool clipboardImage(const std::string& pngPath) {
-    if (pngPath.find_first_of("\"\\'") != std::string::npos) return false;
-    const std::string cmd =
-        "osascript -e 'set the clipboard to (read (POSIX file \"" +
-        pngPath +
-        "\") as \xC2\xAB" "class PNGf" "\xC2\xBB)' >/dev/null 2>&1";
-    return std::system(cmd.c_str()) == 0;
+    if (pngPath.find_first_of("\"\\\n\r") != std::string::npos) return false;
+    const std::string script = "set the clipboard to (read (POSIX file \"" + pngPath + "\") as \xC2\xAB" "class PNGf" "\xC2\xBB)";
+    const pid_t pid = fork();
+    if (pid < 0) return false;
+    if (pid == 0) {
+        const int nul = open("/dev/null", O_RDWR);
+        if (nul >= 0) { dup2(nul, 1); dup2(nul, 2); }
+        execlp("osascript", "osascript", "-e", script.c_str(), static_cast<char*>(nullptr));
+        _exit(127);
+    }
+    int st = 0;
+    return waitpid(pid, &st, 0) == pid && WIFEXITED(st) && WEXITSTATUS(st) == 0;
 }
 
 #endif  // TARGET_OS_IPHONE
@@ -223,8 +246,9 @@ bool clipboardImage(const std::vector<unsigned char>& png) {
 #endif
 }  // namespace
 
-int exportImage(const std::string& pngPath, const std::string& name, const unsigned char* rgb, int w, int h) {
+int exportImage(const std::string& pngPath, const std::string& rawName, const unsigned char* rgb, int w, int h) {
     int res = 0;
+    const std::string name = safeFileName(rawName);
 #if defined(__ANDROID__)
     (void)rgb; (void)w; (void)h;
     JNIEnv* env = static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());

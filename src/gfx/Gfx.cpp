@@ -82,7 +82,7 @@ bool Gfx::loadFace(Face& f, const std::vector<std::string>& assets, const std::v
     }
     if (f.data.empty())
         for (const auto& p : absolute) {
-            f.data = platform::readFile(p);
+            f.data = platform::readFile(p, size_t(16) << 20);
             if (!f.data.empty()) break;
         }
     if (f.data.empty()) return false;

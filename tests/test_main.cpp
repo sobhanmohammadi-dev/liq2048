@@ -13,13 +13,13 @@
 #include "core/Json.hpp"
 #include "core/Util.hpp"
 #include "audio/Audio.hpp"
-#include "core/CustomTheme.hpp"
-#include "core/CustomTheme.hpp"
+#include "ui/CustomTheme.hpp"
 #include "battle/Battle.hpp"
 #include "core/Access.hpp"
 #include "gfx/ArabicShaper.hpp"
 #include "gfx/PixelFont.hpp"
 #include "core/Platform.hpp"
+#include "ui/Pointer.hpp"
 #include "battle/Protocol.hpp"
 #include "game/Deal.hpp"
 #include "game/Liquid.hpp"
@@ -1276,6 +1276,51 @@ TEST(touch_desktop_buttons_keep_exact_hit_areas) {
     auto b = [&] { return f.ctx.ui.button("", 14, 54, 66, 15); };
     CHECK(f.tap(40, 61, 40, 61, b));
     CHECK(!f.tap(40, 74, 40, 74, b));  // the mouse has no margin
+}
+
+
+TEST(platform_safety) {
+    CHECK(platform::safeFileName("liq2048-result-123.png") == "liq2048-result-123.png");
+    CHECK(platform::safeFileName("../../etc/passwd") == "etcpasswd");
+    CHECK(platform::safeFileName("..\\..\\x.png") == "x.png");
+    CHECK(platform::safeFileName("...hidden") == "hidden");
+    CHECK(platform::safeFileName("") == "liq2048.png");
+    CHECK(platform::safeFileName(std::string(500, 'a')).size() == 96);
+    CHECK(platform::safeFileName(std::string("a\0b/c", 5)) == "abc");
+    const std::string path = platform::prefPath() + "limit-test.bin";
+    if (FILE* f = std::fopen(path.c_str(), "wb")) {
+        const std::vector<unsigned char> blob(5000, 7);
+        std::fwrite(blob.data(), 1, blob.size(), f);
+        std::fclose(f);
+        CHECK(platform::readFile(path, 4096).empty());
+        CHECK(platform::readFile(path, 8192).size() == 5000);
+        std::remove(path.c_str());
+    }
+}
+
+TEST(pointer_touch_rules) {
+    Pointer p(270.f, 480.f);
+    Input in;
+    auto frame = [&] { in.beginFrame(); p.apply(in); };
+    p.fingerDown(1, 100.f, 200.f); p.fingerUp(1, 100.f, 200.f);
+    frame(); CHECK(in.pressed && in.down && in.mx == 100.f && in.my == 200.f);
+    frame(); CHECK(in.released && !in.down);
+    p.fingerDown(1, 50.f, 50.f); p.fingerDown(2, 200.f, 300.f);
+    p.fingerMotion(2, 210.f, 310.f); p.fingerUp(2, 210.f, 310.f);
+    frame(); CHECK(in.pressed && in.mx == 50.f);
+    frame(); CHECK(!in.released && in.down && in.mx == 50.f);
+    p.validate([](Pointer::FingerId) { return false; });
+    frame(); CHECK(in.released && !in.down && in.mx < 0.f); CHECK(!p.tracking());
+    p.fingerDown(7, 120.f, 120.f); frame(); CHECK(in.pressed && in.mx == 120.f);
+    p.fingerDown(7, 10.f, 10.f); frame(); CHECK(in.released && !in.down);
+    frame(); CHECK(in.pressed && in.mx == 10.f);
+    p.cancelAll(true); frame(); CHECK(in.released && !in.down);
+    p.mouseDown(std::nanf(""), 5.f); p.mouseMove(1e9f, -1e9f); frame();
+    CHECK(in.mx <= 310.f && in.my >= -40.f);
+    for (int i = 0; i < 10000; ++i) p.mouseMove(float(i % 270), 1.f);
+    p.mouseDown(5.f, 5.f); p.mouseUp(5.f, 5.f);
+    CHECK(p.pending() <= Pointer::kMaxQueue * 4 + 4);
+    frame(); frame(); frame(); CHECK(!in.down);
 }
 
 }  // namespace

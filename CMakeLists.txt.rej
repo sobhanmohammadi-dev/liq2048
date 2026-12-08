@@ -1,0 +1,187 @@
+diff a/CMakeLists.txt b/CMakeLists.txt	(rejected hunks)
+@@ -1,7 +1,7 @@
+ cmake_minimum_required(VERSION 3.21)
+ 
+ project(Liq2048
+-    VERSION 1.10.0
++    VERSION 2.0.0
+     LANGUAGES C CXX
+     DESCRIPTION "Physics-based blob merging puzzle in C++17 and SDL2"
+     HOMEPAGE_URL "https://github.com/sobhanmohammadi-dev/Liq2048"
+@@ -204,21 +226,6 @@ endif()
+ message(STATUS "Liq2048 SDL2 target: ${LIQ_SDL_TARGET}")
+ message(STATUS "Liq2048 SDL2_ttf target: ${LIQ_SDL_TTF_TARGET}")
+ 
+-# ---------------------------------------------------------------------------
+-# Source files
+-# ---------------------------------------------------------------------------
+-
+-file(
+-    GLOB_RECURSE LIQ_SOURCES
+-    CONFIGURE_DEPENDS
+-    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
+-)
+-
+-list(
+-    FILTER LIQ_SOURCES
+-    EXCLUDE REGEX ".*/src/main\\.cpp$"
+-)
+-
+ # ---------------------------------------------------------------------------
+ # stb_vorbis
+ #
+@@ -244,67 +251,81 @@ if(UNIX AND NOT APPLE AND NOT ANDROID)
+ endif()
+ 
+ # ---------------------------------------------------------------------------
+-# Core library
++# Library modules
+ #
+-# Contains all game code except main.cpp.
+-# SDL2 and SDL2_ttf must be PUBLIC dependencies because liq_core is static.
+-# ---------------------------------------------------------------------------
+-
+-add_library(liq_core STATIC
+-    ${LIQ_SOURCES}
+-)
+-
+-target_include_directories(liq_core
+-    PUBLIC
+-        "${CMAKE_CURRENT_SOURCE_DIR}/src"
+-)
+-
+-target_link_libraries(liq_core
+-    PUBLIC
+-        stb_vorbis
+-        ${LIQ_SDL_TARGET}
+-        ${LIQ_SDL_TTF_TARGET}
+-)
++# The game is a set of static libraries, lowest layer first. A module may only use the modules it links against
++# (checked twice: by the linker, because every dependency is declared here, and by tools/check_layers.py, which reads the
++# include graph). `liq_core` stays as the umbrella target that links them all, so the executable, the tests and the tools
++# link one name.
++#
++#   base    core/      types, config, JSON, platform services          (SDL2)
++#   net     net/       sockets                                         (base)
++#   i18n    i18n/      localisation, Arabic/Persian shaping rules      (base)
++#   gfx     gfx/       software blob rasteriser, fonts, PNG            (base, SDL2_ttf)
++#   audio   audio/     synthesised sound and music, OGG decoding       (base, stb_vorbis)
++#   save    save/      save file and achievements                      (base)
++#   game    game/      physics, modes, rules, replay                   (base, i18n, save)
++#   battle  battle/    LAN/bot versus protocol                         (base, net, game, save)
++#   shell   app ui scenes   window loop, UI toolkit, screens           (everything)
++# ---------------------------------------------------------------------------
++
++set(LIQ_MODULES base net i18n gfx audio save game battle shell)
++
++function(liq_module name)
++    cmake_parse_arguments(M "" "" "DIRS;DEPS" ${ARGN})
++    set(srcs "")
++    foreach(d ${M_DIRS})
++        file(GLOB_RECURSE found CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/${d}/*.cpp")
++        list(APPEND srcs ${found})
++    endforeach()
++    list(FILTER srcs EXCLUDE REGEX ".*/src/main\\.cpp$")
++    add_library(liq_${name} STATIC ${srcs})
++    target_include_directories(liq_${name} PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
++    target_link_libraries(liq_${name} PUBLIC ${M_DEPS})
++    target_compile_definitions(liq_${name} PUBLIC LIQ_VERSION="${PROJECT_VERSION}")
++endfunction()
++
++liq_module(base   DIRS core                  DEPS ${LIQ_SDL_TARGET})
++liq_module(net    DIRS net                   DEPS liq_base)
++liq_module(i18n   DIRS i18n                  DEPS liq_base)
++liq_module(gfx    DIRS gfx                   DEPS liq_base ${LIQ_SDL_TTF_TARGET})
++liq_module(audio  DIRS audio                 DEPS liq_base stb_vorbis)
++liq_module(save   DIRS save                  DEPS liq_base)
++liq_module(game   DIRS game                  DEPS liq_base liq_i18n liq_save)
++liq_module(battle DIRS battle                DEPS liq_base liq_net liq_game liq_save)
++liq_module(shell  DIRS app ui scenes         DEPS liq_gfx liq_audio liq_i18n liq_game liq_battle liq_save liq_base)
+ if(WIN32)
+-    target_link_libraries(liq_core PUBLIC ws2_32)  # LAN Battle sockets
++    target_link_libraries(liq_net PUBLIC ws2_32)  # LAN Battle sockets
+ endif()
+ 
+-target_compile_definitions(liq_core
+-    PUBLIC
+-        LIQ_VERSION="${PROJECT_VERSION}"
+-)
++add_library(liq_core INTERFACE)
++foreach(m ${LIQ_MODULES})
++    target_link_libraries(liq_core INTERFACE liq_${m})
++endforeach()
+ 
+ # ---------------------------------------------------------------------------
+ # Compiler warnings
+ # ---------------------------------------------------------------------------
+ 
+-if(MSVC)
+-
+-    target_compile_options(liq_core PRIVATE
+-        /W4
+-        /utf-8
+-        /wd4244  # int/float narrowing: checked by clang and gcc -Wall -Wextra instead
+-        /wd4267
+-    )
+-    target_compile_definitions(liq_core PRIVATE _CRT_SECURE_NO_WARNINGS)
+-
+-    if(LIQ_WARNINGS_AS_ERRORS)
+-        target_compile_options(liq_core PRIVATE /WX)
+-    endif()
+-
+-else()
+-
+-    target_compile_options(liq_core PRIVATE
+-        -Wall
+-        -Wextra
+-        -Wno-unused-parameter
+-    )
+-
+-    if(LIQ_WARNINGS_AS_ERRORS)
+-        target_compile_options(liq_core PRIVATE -Werror)
++foreach(m ${LIQ_MODULES})
++    if(MSVC)
++        target_compile_options(liq_${m} PRIVATE
++            /W4
++            /utf-8
++            /wd4244  # int/float narrowing: checked by clang and gcc -Wall -Wextra instead
++            /wd4267
++        )
++        target_compile_definitions(liq_${m} PRIVATE _CRT_SECURE_NO_WARNINGS)
++        if(LIQ_WARNINGS_AS_ERRORS)
++            target_compile_options(liq_${m} PRIVATE /WX)
++        endif()
++    else()
++        target_compile_options(liq_${m} PRIVATE -Wall -Wextra -Wno-unused-parameter)
++        if(LIQ_WARNINGS_AS_ERRORS)
++            target_compile_options(liq_${m} PRIVATE -Werror)
++        endif()
+     endif()
+-
+-endif()
++endforeach()
+ 
+ # ---------------------------------------------------------------------------
+ # Size and speed: dead-code elimination, optional LTO and symbol stripping
+@@ -315,7 +336,9 @@ endif()
+ # ---------------------------------------------------------------------------
+ 
+ if(NOT MSVC)
+-    target_compile_options(liq_core PRIVATE -ffunction-sections -fdata-sections)
++    foreach(m ${LIQ_MODULES})
++        target_compile_options(liq_${m} PRIVATE -ffunction-sections -fdata-sections)
++    endforeach()
+     if(APPLE)
+         set(LIQ_GC_LINK_FLAG -Wl,-dead_strip)
+     else()
+@@ -327,7 +350,9 @@ if(LIQ_LTO AND CMAKE_BUILD_TYPE STREQUAL "Release")
+     include(CheckIPOSupported)
+     check_ipo_supported(RESULT LIQ_IPO_OK OUTPUT LIQ_IPO_MSG LANGUAGES CXX)
+     if(LIQ_IPO_OK)
+-        set_property(TARGET liq_core PROPERTY INTERPROCEDURAL_OPTIMIZATION ON)
++        foreach(m ${LIQ_MODULES})
++            set_property(TARGET liq_${m} PROPERTY INTERPROCEDURAL_OPTIMIZATION ON)
++        endforeach()
+         set(LIQ_USE_LTO ON)
+     else()
+         message(STATUS "LTO unavailable: ${LIQ_IPO_MSG}")

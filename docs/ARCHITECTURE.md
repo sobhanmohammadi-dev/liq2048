@@ -1,12 +1,12 @@
 # Architecture
 
-Liq2048 is a small, layered C++17 codebase. `liq_core` (a static library) holds everything except
-`main.cpp`, so tests and tools link the same code the game runs.
+Liq2048 is a small, layered C++17 codebase built as a set of static libraries (see "Libraries" below). `liq_core` is the
+umbrella target that links all of them; everything except `main.cpp` is in there, so tests and tools link the same code the game runs.
 
 ```
                       main.cpp  (CLI parsing)
                           │
-                       core/App ── main loop, SDL events, scene fades, headless capture
+                       app/App ── main loop, SDL events, scene fades, headless capture
                           │
                     scenes/Ctx  ── shared context, passed by reference (no globals)
         ┌───────────┬─────┴──────┬───────────┬────────────┐
@@ -22,7 +22,7 @@ Liq2048 is a small, layered C++17 codebase. `liq_core` (a static library) holds 
 
 | Module | Path | Responsibility |
 |--------|------|----------------|
-| App | `src/core/App.*` | SDL init, window, event pump, fixed/variable timestep, frame limiter (VSync / cap / unlimited), blinds scene transitions, `--screenshot` capture |
+| App | `src/app/App.*` | SDL init, window, event pump, fixed/variable timestep, frame limiter (VSync / cap / unlimited), blinds scene transitions, `--screenshot` capture |
 | Config | `src/core/Config.hpp` | Every tunable: screen layout, physics, gameplay timings |
 | Platform | `src/core/Platform.*` | Asset lookup (`exe/assets`, `./assets`, Android APK), pref dir, system language, UTC day |
 | Gfx | `src/gfx/Gfx.*` | Renderer at a fixed 360×640 logical size, flat primitives, 5×7 bitmap font, optional SDL_ttf text cache |
@@ -103,6 +103,34 @@ Everything is drawn on a fixed 270×480 pixel grid scaled by an integer factor w
 - **Frame rate:** the setting selects VSync, a sleep+spin cap or unlimited (`Save::fpsLimit`); particles are
   interpolated between 60 Hz physics steps.
 - Tunables live in `src/core/Config.hpp` (`cfg::kStiff`, `kViscSigma`, `kCohesion`, ...).
+
+## Libraries
+
+The code is split into nine static libraries forming a strict DAG (`CMakeLists.txt`, `liq_module()`):
+
+```
+base ◄── net ◄──────────────┐
+  ▲◄── i18n ◄───┐           │
+  ▲◄── gfx      │           │
+  ▲◄── audio    │           │
+  ▲◄── save ◄── game ◄── battle ◄── shell (app + ui + scenes)
+```
+
+| Library | Directories | Depends on | Holds |
+|---------|-------------|-----------|-------|
+| `liq_base` | `core/` | SDL2 | types, config, JSON, platform services |
+| `liq_net` | `net/` | base | sockets |
+| `liq_i18n` | `i18n/` | base | localisation |
+| `liq_gfx` | `gfx/` | base, SDL2_ttf | rasteriser, fonts, PNG |
+| `liq_audio` | `audio/` | base, stb_vorbis | synthesis, OGG decoding |
+| `liq_save` | `save/` | base | save file, achievements |
+| `liq_game` | `game/` | base, i18n, save | physics, modes, contracts, replay |
+| `liq_battle` | `battle/` | base, net, game, save | versus protocol |
+| `liq_shell` | `app/ ui/ scenes/` | all | window loop, UI toolkit, screens |
+
+A lower library can never use a higher one: the linker rejects it, and `tools/check_layers.py` rejects the `#include`.
+A new feature goes into the lowest library that can hold it. Plain data that several layers need (for example the
+`Modifier` and `Pot` enums that the save file validates) lives in `core/Types.hpp`.
 
 ## Layers
 

@@ -5,7 +5,7 @@
 
 #include "core/Access.hpp"
 #include "core/Config.hpp"
-#include "core/CustomTheme.hpp"
+#include "ui/CustomTheme.hpp"
 #include "core/Platform.hpp"
 #include "scenes/Scenes.hpp"
 
@@ -315,7 +315,7 @@ private:
     void loadFile(Ctx& c, int s, const std::string& folder) {
         for (const char* ext : {".wav", ".ogg"}) {
             const std::string p = folder + "/" + CustomTheme::slotFile(s) + ext;
-            if (!platform::readFile(p).empty()) {
+            if (!platform::readFile(p, size_t(8) << 20).empty()) {
                 loadPath(c, s, p);
                 return;
             }
@@ -327,7 +327,7 @@ private:
     }
 
     void loadPath(Ctx& c, int s, const std::string& path) {
-        auto d = platform::readFile(path);
+        auto d = platform::readFile(path, size_t(8) << 20);
         const Clip clip = d.empty() ? Clip{} : decodeAudio(d.data(), int(d.size()));
         if (clip.frames == 0 || d.size() > 8u * 1024u * 1024u) {
             say(c, "ct.load.bad", true);
