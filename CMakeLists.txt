@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 3.21)
 
 project(Liq2048
-    VERSION 2.0.0
-    LANGUAGES C CXX
-    DESCRIPTION "Physics-based blob merging puzzle in C++17 and SDL2"
-    HOMEPAGE_URL "https://github.com/sobhanmohammadi-dev/Liq2048"
+        VERSION 2.0.0
+        LANGUAGES C CXX
+        DESCRIPTION "Physics-based blob merging puzzle in C++17 and SDL2"
+        HOMEPAGE_URL "https://github.com/sobhanmohammadi-dev/Liq2048"
 )
 
 # Determinism across platforms: never fuse a*b+c into one rounding step. Apple clang and Android/iOS (ARM) fuse by default,
@@ -51,22 +51,6 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
-# Android Release optimization
-if(ANDROID)
-    foreach(m ${LIQ_MODULES})
-        target_compile_options(liq_${m} PRIVATE
-                $<$<CONFIG:Release>:-O2>
-                $<$<CONFIG:Release>:-fvisibility=hidden>
-                $<$<CONFIG:Release>:-fvisibility-inlines-hidden>
-        )
-    endforeach()
-
-    target_compile_options(stb_vorbis PRIVATE
-            $<$<CONFIG:Release>:-O2>
-            $<$<CONFIG:Release>:-fvisibility=hidden>
-    )
-endif()
-
 # ---------------------------------------------------------------------------
 # Options
 # ---------------------------------------------------------------------------
@@ -105,18 +89,18 @@ if(LIQ_FETCH_DEPS)
     set(SDL2TTF_VENDORED ON CACHE BOOL "" FORCE)
 
     FetchContent_Declare(
-        SDL2
-        GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
-        GIT_TAG release-2.30.9
-        GIT_SHALLOW TRUE
+            SDL2
+            GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+            GIT_TAG release-2.30.9
+            GIT_SHALLOW TRUE
     )
 
     FetchContent_Declare(
-        SDL2_ttf
-        GIT_REPOSITORY https://github.com/libsdl-org/SDL_ttf.git
-        GIT_TAG release-2.22.0
-        GIT_SHALLOW TRUE
-        GIT_SUBMODULES external/freetype
+            SDL2_ttf
+            GIT_REPOSITORY https://github.com/libsdl-org/SDL_ttf.git
+            GIT_TAG release-2.22.0
+            GIT_SHALLOW TRUE
+            GIT_SUBMODULES external/freetype
     )
 
     FetchContent_MakeAvailable(SDL2 SDL2_ttf)
@@ -142,8 +126,8 @@ elseif(TARGET SDL2-static)
     set(LIQ_SDL_TARGET SDL2-static)
 else()
     message(FATAL_ERROR
-        "No compatible SDL2 target found. "
-        "Expected SDL2::SDL2 or SDL2::SDL2-static."
+            "No compatible SDL2 target found. "
+            "Expected SDL2::SDL2 or SDL2::SDL2-static."
     )
 endif()
 
@@ -171,11 +155,11 @@ message(STATUS "Liq2048 SDL2_ttf target: ${LIQ_SDL_TTF_TARGET}")
 # ---------------------------------------------------------------------------
 
 add_library(stb_vorbis STATIC
-    third_party/stb_vorbis/stb_vorbis.c
+        third_party/stb_vorbis/stb_vorbis.c
 )
 
 target_include_directories(stb_vorbis
-    PUBLIC
+        PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb_vorbis"
 )
 
@@ -216,6 +200,23 @@ liq_module(save   DIRS save         DEPS liq_base)
 liq_module(game   DIRS game         DEPS liq_base liq_i18n liq_save)
 liq_module(battle DIRS battle       DEPS liq_base liq_net liq_game liq_save)
 liq_module(shell  DIRS app ui scenes DEPS liq_gfx liq_audio liq_i18n liq_game liq_battle liq_save liq_base)
+
+# Android Release optimization
+if(ANDROID)
+    foreach(m ${LIQ_MODULES})
+        target_compile_options(liq_${m} PRIVATE
+                $<$<CONFIG:Release>:-O2>
+                $<$<CONFIG:Release>:-fvisibility=hidden>
+                $<$<CONFIG:Release>:-fvisibility-inlines-hidden>
+        )
+    endforeach()
+
+    target_compile_options(stb_vorbis PRIVATE
+            $<$<CONFIG:Release>:-O2>
+            $<$<CONFIG:Release>:-fvisibility=hidden>
+    )
+endif()
+
 if(WIN32)
     target_link_libraries(liq_net PUBLIC ws2_32)
 endif()
@@ -276,45 +277,53 @@ endif()
 if(ANDROID)
 
     add_library(liq2048 SHARED
-        src/main.cpp
+            src/main.cpp
     )
 
     set_target_properties(liq2048 PROPERTIES
-        OUTPUT_NAME "main"
+            OUTPUT_NAME "main"
     )
 
 else()
 
     add_executable(liq2048
-        src/main.cpp
+            src/main.cpp
     )
 
 endif()
 
+# Android Release optimization for main target
+if(ANDROID)
+    target_compile_options(liq2048 PRIVATE
+            $<$<CONFIG:Release>:-O2>
+            $<$<CONFIG:Release>:-fvisibility=hidden>
+    )
+endif()
+
 target_link_libraries(liq2048
-    PRIVATE
+        PRIVATE
         liq_core
 )
 
 if(LIQ_USE_LTO)
     set_property(
-        TARGET liq2048
-        PROPERTY INTERPROCEDURAL_OPTIMIZATION ON
+            TARGET liq2048
+            PROPERTY INTERPROCEDURAL_OPTIMIZATION ON
     )
 endif()
 
 if(LIQ_GC_LINK_FLAG)
     target_link_options(liq2048 PRIVATE
-        ${LIQ_GC_LINK_FLAG}
+            ${LIQ_GC_LINK_FLAG}
     )
 endif()
 
 if(
-    LIQ_STRIP
-    AND CMAKE_BUILD_TYPE STREQUAL "Release"
-    AND NOT MSVC
-    AND NOT APPLE
-    AND NOT ANDROID
+        LIQ_STRIP
+        AND CMAKE_BUILD_TYPE STREQUAL "Release"
+        AND NOT MSVC
+        AND NOT APPLE
+        AND NOT ANDROID
 )
     target_link_options(liq2048 PRIVATE -s)
 endif()
@@ -329,7 +338,7 @@ endif()
 
 if(WIN32)
     set_target_properties(liq2048 PROPERTIES
-        WIN32_EXECUTABLE ON
+            WIN32_EXECUTABLE ON
     )
 endif()
 
@@ -340,73 +349,73 @@ endif()
 if(IOS OR CMAKE_SYSTEM_NAME STREQUAL "iOS")
 
     file(
-        GLOB_RECURSE LIQ_IOS_ASSETS
-        CONFIGURE_DEPENDS
-        "${CMAKE_CURRENT_SOURCE_DIR}/assets/*"
+            GLOB_RECURSE LIQ_IOS_ASSETS
+            CONFIGURE_DEPENDS
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/*"
     )
 
     list(
-        FILTER LIQ_IOS_ASSETS
-        EXCLUDE REGEX "\\.gitkeep$"
+            FILTER LIQ_IOS_ASSETS
+            EXCLUDE REGEX "\\.gitkeep$"
     )
 
     foreach(f IN LISTS LIQ_IOS_ASSETS)
 
         file(
-            RELATIVE_PATH rel
-            "${CMAKE_CURRENT_SOURCE_DIR}"
-            "${f}"
+                RELATIVE_PATH rel
+                "${CMAKE_CURRENT_SOURCE_DIR}"
+                "${f}"
         )
 
         get_filename_component(dir "${rel}" DIRECTORY)
 
         set_source_files_properties("${f}" PROPERTIES
-            MACOSX_PACKAGE_LOCATION "${dir}"
+                MACOSX_PACKAGE_LOCATION "${dir}"
         )
 
     endforeach()
 
     set(LIQ_ICONS
-        "${CMAKE_CURRENT_SOURCE_DIR}/ios/Assets.xcassets"
+            "${CMAKE_CURRENT_SOURCE_DIR}/ios/Assets.xcassets"
     )
 
     set_source_files_properties("${LIQ_ICONS}" PROPERTIES
-        MACOSX_PACKAGE_LOCATION Resources
+            MACOSX_PACKAGE_LOCATION Resources
     )
 
     target_sources(liq2048 PRIVATE
-        ${LIQ_IOS_ASSETS}
-        ${LIQ_ICONS}
+            ${LIQ_IOS_ASSETS}
+            ${LIQ_ICONS}
     )
 
     set_target_properties(liq2048 PROPERTIES
 
-        MACOSX_BUNDLE ON
-        OUTPUT_NAME "Liq2048"
+            MACOSX_BUNDLE ON
+            OUTPUT_NAME "Liq2048"
 
-        MACOSX_BUNDLE_INFO_PLIST
+            MACOSX_BUNDLE_INFO_PLIST
             "${CMAKE_CURRENT_SOURCE_DIR}/ios/Info.plist.in"
 
-        MACOSX_BUNDLE_GUI_IDENTIFIER
+            MACOSX_BUNDLE_GUI_IDENTIFIER
             "dev.sobhanmohammadi.liq2048"
 
-        MACOSX_BUNDLE_SHORT_VERSION_STRING
+            MACOSX_BUNDLE_SHORT_VERSION_STRING
             "${PROJECT_VERSION}"
 
-        MACOSX_BUNDLE_BUNDLE_VERSION
+            MACOSX_BUNDLE_BUNDLE_VERSION
             "${PROJECT_VERSION}"
 
-        XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER
+            XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER
             "dev.sobhanmohammadi.liq2048"
 
-        XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
+            XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
 
-        XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME
+            XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME
             "AppIcon"
 
-        XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED "NO"
-        XCODE_ATTRIBUTE_CODE_SIGNING_REQUIRED "NO"
-        XCODE_ATTRIBUTE_ENABLE_BITCODE "NO"
+            XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED "NO"
+            XCODE_ATTRIBUTE_CODE_SIGNING_REQUIRED "NO"
+            XCODE_ATTRIBUTE_ENABLE_BITCODE "NO"
 
     )
 
@@ -419,25 +428,25 @@ endif()
 if(LIQ_BUILD_TOOLS AND NOT ANDROID AND NOT IOS)
 
     add_executable(liq_audiogen
-        tools/audiogen/main.cpp
-        tools/audiogen/Synth.cpp
+            tools/audiogen/main.cpp
+            tools/audiogen/Synth.cpp
     )
 
     add_executable(liq_bench
-        tools/bench/main.cpp
+            tools/bench/main.cpp
     )
 
     target_link_libraries(liq_bench
-        PRIVATE
+            PRIVATE
             liq_core
     )
 
     add_executable(liq_puzzlegen
-        tools/puzzlegen/main.cpp
+            tools/puzzlegen/main.cpp
     )
 
     target_link_libraries(liq_puzzlegen
-        PRIVATE
+            PRIVATE
             liq_core
     )
 
@@ -452,28 +461,28 @@ if(LIQ_BUILD_TESTS)
     enable_testing()
 
     add_executable(liq_tests
-        tests/test_main.cpp
+            tests/test_main.cpp
     )
 
     target_link_libraries(liq_tests
-        PRIVATE
+            PRIVATE
             liq_core
     )
 
     if(LIQ_USE_LTO)
         set_property(
-            TARGET liq_tests
-            PROPERTY INTERPROCEDURAL_OPTIMIZATION ON
+                TARGET liq_tests
+                PROPERTY INTERPROCEDURAL_OPTIMIZATION ON
         )
     endif()
 
     add_test(
-        NAME liq_tests
-        COMMAND liq_tests
+            NAME liq_tests
+            COMMAND liq_tests
     )
 
     set_tests_properties(liq_tests PROPERTIES
-        WORKING_DIRECTORY "$<TARGET_FILE_DIR:liq_tests>"
+            WORKING_DIRECTORY "$<TARGET_FILE_DIR:liq_tests>"
     )
 
 endif()
@@ -491,14 +500,14 @@ if(NOT ANDROID AND NOT IOS)
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/assets")
 
         add_custom_command(
-            TARGET liq2048
-            POST_BUILD
+                TARGET liq2048
+                POST_BUILD
 
-            COMMAND ${CMAKE_COMMAND} -E copy_directory
+                COMMAND ${CMAKE_COMMAND} -E copy_directory
                 "${CMAKE_CURRENT_SOURCE_DIR}/assets"
                 "$<TARGET_FILE_DIR:liq2048>/assets"
 
-            COMMENT "Copying game assets to liq2048..."
+                COMMENT "Copying game assets to liq2048..."
         )
 
     endif()
@@ -507,14 +516,14 @@ if(NOT ANDROID AND NOT IOS)
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/fonts")
 
         add_custom_command(
-            TARGET liq2048
-            POST_BUILD
+                TARGET liq2048
+                POST_BUILD
 
-            COMMAND ${CMAKE_COMMAND} -E copy_directory
+                COMMAND ${CMAKE_COMMAND} -E copy_directory
                 "${CMAKE_CURRENT_SOURCE_DIR}/fonts"
                 "$<TARGET_FILE_DIR:liq2048>/fonts"
 
-            COMMENT "Copying fonts to liq2048..."
+                COMMENT "Copying fonts to liq2048..."
         )
 
     endif()
@@ -525,14 +534,14 @@ if(NOT ANDROID AND NOT IOS)
         if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/assets")
 
             add_custom_command(
-                TARGET liq_tests
-                POST_BUILD
+                    TARGET liq_tests
+                    POST_BUILD
 
-                COMMAND ${CMAKE_COMMAND} -E copy_directory
+                    COMMAND ${CMAKE_COMMAND} -E copy_directory
                     "${CMAKE_CURRENT_SOURCE_DIR}/assets"
                     "$<TARGET_FILE_DIR:liq_tests>/assets"
 
-                COMMENT "Copying assets to liq_tests..."
+                    COMMENT "Copying assets to liq_tests..."
             )
 
         endif()
@@ -540,14 +549,14 @@ if(NOT ANDROID AND NOT IOS)
         if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/fonts")
 
             add_custom_command(
-                TARGET liq_tests
-                POST_BUILD
+                    TARGET liq_tests
+                    POST_BUILD
 
-                COMMAND ${CMAKE_COMMAND} -E copy_directory
+                    COMMAND ${CMAKE_COMMAND} -E copy_directory
                     "${CMAKE_CURRENT_SOURCE_DIR}/fonts"
                     "$<TARGET_FILE_DIR:liq_tests>/fonts"
 
-                COMMENT "Copying fonts to liq_tests..."
+                    COMMENT "Copying fonts to liq_tests..."
             )
 
         endif()
@@ -561,28 +570,28 @@ endif()
 # ---------------------------------------------------------------------------
 
 if(
-    NOT ANDROID
-    AND NOT IOS
-    AND CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR
+        NOT ANDROID
+        AND NOT IOS
+        AND CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR
 )
 
     install(
-        TARGETS liq2048
-        RUNTIME DESTINATION .
+            TARGETS liq2048
+            RUNTIME DESTINATION .
     )
 
     install(
-        DIRECTORY assets
-        DESTINATION .
-        PATTERN ".gitkeep" EXCLUDE
+            DIRECTORY assets
+            DESTINATION .
+            PATTERN ".gitkeep" EXCLUDE
     )
 
     install(
-        FILES
+            FILES
             README.md
             LICENSE
             CHANGELOG.md
-        DESTINATION .
+            DESTINATION .
     )
 
     set(CPACK_PACKAGE_NAME "Liq2048")
@@ -590,11 +599,11 @@ if(
     set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
 
     set(CPACK_PACKAGE_DESCRIPTION_SUMMARY
-        "${PROJECT_DESCRIPTION}"
+            "${PROJECT_DESCRIPTION}"
     )
 
     set(CPACK_RESOURCE_FILE_LICENSE
-        "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
+            "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
     )
 
     set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY ON)
