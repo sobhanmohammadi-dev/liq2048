@@ -51,6 +51,22 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
+# Android Release optimization
+if(ANDROID)
+    foreach(m ${LIQ_MODULES})
+        target_compile_options(liq_${m} PRIVATE
+                $<$<CONFIG:Release>:-O2>
+                $<$<CONFIG:Release>:-fvisibility=hidden>
+                $<$<CONFIG:Release>:-fvisibility-inlines-hidden>
+        )
+    endforeach()
+
+    target_compile_options(stb_vorbis PRIVATE
+            $<$<CONFIG:Release>:-O2>
+            $<$<CONFIG:Release>:-fvisibility=hidden>
+    )
+endif()
+
 # ---------------------------------------------------------------------------
 # Options
 # ---------------------------------------------------------------------------
