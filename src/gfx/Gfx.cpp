@@ -197,7 +197,7 @@ void Gfx::fillBars(const Theme& t) {
     SDL_GetRendererOutputSize(r_, &ow, &oh);
     if (ow <= 0 || oh <= 0) return;
     const Letterbox lb = letterbox(ow, oh, SDL_RenderGetIntegerScale(r_) == SDL_TRUE);
-    const int cw = int(float(cfg::kW) * lb.scale), ch = int(float(cfg::kH) * lb.scale);
+    const int ch = int(float(cfg::kH) * lb.scale);
     const int cx = int(std::lround(lb.x)), cy = int(std::lround(lb.y));
     if (cx <= 0 && cy <= 0) return;  // exact fit: nothing to paint
     int lw = 0, lh = 0;
