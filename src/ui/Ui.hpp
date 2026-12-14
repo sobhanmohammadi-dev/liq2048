@@ -40,13 +40,23 @@ private:
         bool hover, held, click, focus;
     };
     Hit hit(float x, float y, float w, float h, bool enabled, bool focusable);
+    struct Rect { float x0, y0, x1, y1; };
+    static bool sameRect(const Rect& a, const Rect& b);
+    static float distToRect(float px, float py, float x, float y, float w, float h);
     Ctx* c_ = nullptr;
     bool mirror_ = false;
     bool mobile_ = false;
-    int nextId_ = 0, fidx_ = 0, focus_ = 0, active_ = -1;
-    int bestId_ = -1;           // the widget a press landed on best (see hit)
-    float bestScore_ = 1e9f;
-    struct Rect { float x0, y0, x1, y1; };
+    int fidx_ = 0, focus_ = 0;
+    // The widget that owns the current press, remembered by its touch area (not by draw order). Widgets are drawn in
+    // call order, so a row that appears or disappears between the press frame and the release frame shifts every later
+    // index; matching the area instead keeps the tap on the button it started on.
+    bool pressValid_ = false;
+    Rect pressRect_{0, 0, 0, 0};
+    // Press resolution of the current frame: the closest visible button, else the closest touch margin.
+    bool bestValid_ = false;
+    int bestTier_ = 2;  // 0 = inside a visible button, 1 = inside a touch margin
+    float bestDist_ = 1e9f;
+    Rect bestRect_{0, 0, 0, 0};
     std::vector<Rect> rects_, prevRects_;
 };
 

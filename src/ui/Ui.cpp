@@ -15,9 +15,22 @@ void Ui::bind(Ctx* c) {
 }
 
 void Ui::beginFrame() {
-    nextId_ = fidx_ = 0;
+    fidx_ = 0;
     prevRects_.swap(rects_);
     rects_.clear();
+}
+
+bool Ui::sameRect(const Rect& a, const Rect& b) {
+    constexpr float kTol = 2.f;  // a button may move by a pixel or two between frames (scroll, slide-in, shake)
+    return std::fabs(a.x0 - b.x0) <= kTol && std::fabs(a.y0 - b.y0) <= kTol && std::fabs(a.x1 - b.x1) <= kTol &&
+           std::fabs(a.y1 - b.y1) <= kTol;
+}
+
+// Distance from a point to a rectangle; 0 when the point is inside it.
+float Ui::distToRect(float px, float py, float x, float y, float w, float h) {
+    const float dx = px < x ? x - px : (px > x + w ? px - (x + w) : 0.f);
+    const float dy = py < y ? y - py : (py > y + h ? py - (y + h) : 0.f);
+    return std::sqrt(dx * dx + dy * dy);
 }
 
 bool Ui::overWidget(float x, float y) const {
@@ -34,10 +47,14 @@ void Ui::endFrame() {
         if (c_->in.up) focus_ = (focus_ + n - 1) % n;
         if (focus_ >= n) focus_ = 0;
     }
-    if (c_->in.released) active_ = -1;
-    if (bestId_ >= 0) active_ = bestId_;  // the press goes to the widget it hit best
-    bestId_ = -1;
-    bestScore_ = 1e9f;
+    if (c_->in.released) pressValid_ = false;
+    if (bestValid_) {  // the press goes to the widget it hit best
+        pressValid_ = true;
+        pressRect_ = bestRect_;
+    }
+    bestValid_ = false;
+    bestTier_ = 2;
+    bestDist_ = 1e9f;
 }
 
 float Ui::mx(float x, float w) const { return (c_->loc.rtl() != mirror_) ? cfg::kW - x - w : x; }
@@ -51,30 +68,38 @@ void Ui::panel(float x, float y, float w, float h) {
 Ui::Hit Ui::hit(float x, float y, float w, float h, bool enabled, bool focusable) {
     Input& in = c_->in;
     Hit r{};
-    const int id = nextId_++;
     // Invisible touch margin. A phone screen is ~7 cm wide for 270 logical pixels, so a 15 px button is only ~4 mm tall:
     // on phones every button gets a hit area of at least kMinTouch px (about 8 mm) in each direction.
     const bool mob = mobile_;
     const float m = mob ? (c_->save.bigTouch ? 8.f : 4.f) : 0.f;
     const float minT = mob ? (c_->save.bigTouch ? 40.f : 34.f) : 0.f;
     const float mxm = std::max(m, (minT - w) * 0.5f), mym = std::max(m, (minT - h) * 0.5f);
-    rects_.push_back({x - mxm, y - mym, x + w + mxm, y + h + mym});
-    r.hover = enabled && in.mx >= x - mxm && in.mx < x + w + mxm && in.my >= y - mym && in.my < y + h + mym;
-    if (focusable && enabled) r.focus = (fidx_++ == focus_);
-    if (enabled && in.pressed && r.hover) {  // neighbours' margins may overlap: the nearest centre wins
-        const float sc = std::max(std::fabs(in.mx - (x + w * 0.5f)) / (w * 0.5f + 0.01f), std::fabs(in.my - (y + h * 0.5f)) / (h * 0.5f + 0.01f));
-        if (sc < bestScore_) {
-            bestScore_ = sc;
-            bestId_ = id;
+    const float x0 = x - mxm, y0 = y - mym, x1 = x + w + mxm, y1 = y + h + mym;
+    rects_.push_back({x0, y0, x1, y1});
+    // Which widget a press belongs to. Margins of neighbouring buttons overlap, so the press goes to the widget whose
+    // visible button is nearest: a touch on a visible button always wins over a neighbour's invisible margin, and in
+    // the gap between two buttons the closer one takes it. Only one widget can win.
+    if (enabled && in.pressed && in.mx >= x0 && in.mx < x1 && in.my >= y0 && in.my < y1) {
+        const float d = distToRect(in.mx, in.my, x, y, w, h);
+        const int tier = d <= 0.f ? 0 : 1;
+        if (tier < bestTier_ || (tier == bestTier_ && d < bestDist_)) {
+            bestTier_ = tier;
+            bestDist_ = d;
+            bestRect_ = {x0, y0, x1, y1};
+            bestValid_ = true;
         }
     }
-    r.held = enabled && active_ == id && in.down;
+    const Rect self{x0, y0, x1, y1};
+    const bool owner = pressValid_ && sameRect(pressRect_, self);  // the press started on this widget
+    r.hover = enabled && in.mx >= x0 && in.mx < x1 && in.my >= y0 && in.my < y1;
+    if (focusable && enabled) r.focus = (fidx_++ == focus_);
+    r.held = enabled && owner && in.down;
     if (mobile_ && !in.down) r.hover = false;  // no finger, no hover: the last touched button must not stay lit
     // A tap may roll a few pixels between touch-down and touch-up: on phones the release only has to land near
     // the button the press started on.
     const float rx = mob ? mxm + 8.f : m, ry = mob ? mym + 8.f : m;
     const bool nearUp = enabled && in.mx >= x - rx && in.mx < x + w + rx && in.my >= y - ry && in.my < y + h + ry;
-    if (enabled && in.released && nearUp && active_ == id) r.click = true;
+    if (enabled && in.released && nearUp && owner) r.click = true;
     if (enabled && r.focus && in.confirm) r.click = true;
     return r;
 }

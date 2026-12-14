@@ -165,29 +165,40 @@ void Gfx::clear(Color c) {
     SDL_RenderClear(r_);
 }
 
-void Gfx::windowToLogical(float nx, float ny, float& lx, float& ly) const {
-    int ow = 0, oh = 0;
-    SDL_GetRendererOutputSize(r_, &ow, &oh);
-    if (ow <= 0 || oh <= 0) {
+Gfx::Letterbox Gfx::letterbox(int outW, int outH, bool integerScale) {
+    Letterbox lb{1.f, 0.f, 0.f};
+    if (outW <= 0 || outH <= 0) return lb;
+    lb.scale = std::min(float(outW) / float(cfg::kW), float(outH) / float(cfg::kH));
+    if (integerScale && lb.scale >= 1.f) lb.scale = std::floor(lb.scale);
+    lb.x = (float(outW) - float(cfg::kW) * lb.scale) * 0.5f;
+    lb.y = (float(outH) - float(cfg::kH) * lb.scale) * 0.5f;
+    return lb;
+}
+
+void Gfx::mapOutputToLogical(float nx, float ny, int outW, int outH, bool integerScale, float& lx, float& ly) {
+    if (outW <= 0 || outH <= 0) {  // no renderer output yet: the window is exactly the logical screen
         lx = nx * float(cfg::kW);
         ly = ny * float(cfg::kH);
         return;
     }
-    float scale = std::min(float(ow) / float(cfg::kW), float(oh) / float(cfg::kH));
-    if (SDL_RenderGetIntegerScale(r_) && scale >= 1.f) scale = std::floor(scale);
-    const float cx = (float(ow) - float(cfg::kW) * scale) * 0.5f, cy = (float(oh) - float(cfg::kH) * scale) * 0.5f;
-    lx = (nx * float(ow) - cx) / scale;
-    ly = (ny * float(oh) - cy) / scale;
+    const Letterbox lb = letterbox(outW, outH, integerScale);
+    lx = (nx * float(outW) - lb.x) / lb.scale;
+    ly = (ny * float(outH) - lb.y) / lb.scale;
+}
+
+void Gfx::windowToLogical(float nx, float ny, float& lx, float& ly) const {
+    int ow = 0, oh = 0;
+    SDL_GetRendererOutputSize(r_, &ow, &oh);
+    mapOutputToLogical(nx, ny, ow, oh, SDL_RenderGetIntegerScale(r_) == SDL_TRUE, lx, ly);
 }
 
 void Gfx::fillBars(const Theme& t) {
     int ow = 0, oh = 0;
     SDL_GetRendererOutputSize(r_, &ow, &oh);
     if (ow <= 0 || oh <= 0) return;
-    float scale = std::min(float(ow) / float(cfg::kW), float(oh) / float(cfg::kH));
-    if (SDL_RenderGetIntegerScale(r_) && scale >= 1.f) scale = std::floor(scale);
-    const int cw = int(float(cfg::kW) * scale), ch = int(float(cfg::kH) * scale);
-    const int cx = (ow - cw) / 2, cy = (oh - ch) / 2;
+    const Letterbox lb = letterbox(ow, oh, SDL_RenderGetIntegerScale(r_) == SDL_TRUE);
+    const int cw = int(float(cfg::kW) * lb.scale), ch = int(float(cfg::kH) * lb.scale);
+    const int cx = int(std::lround(lb.x)), cy = int(std::lround(lb.y));
     if (cx <= 0 && cy <= 0) return;  // exact fit: nothing to paint
     int lw = 0, lh = 0;
     SDL_RenderGetLogicalSize(r_, &lw, &lh);

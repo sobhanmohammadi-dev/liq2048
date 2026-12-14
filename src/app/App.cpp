@@ -172,7 +172,10 @@ int App::run(const AppOptions& opt) {
         std::unique_ptr<Scene> scene = makeScene(first, c);
         c.audio.setMood(first == SceneId::Game ? MusicMood::Game : MusicMood::Menu);
         float cover = shot ? 0.f : 1.f;  // blinds transition: 1 = fully covered
-        bool closing = false, hadFocus = false;
+        bool closing = false;
+        // Armed by the first input event: a real focus loss (app in the background, window hidden) then pauses the run,
+        // while a spurious FOCUS_LOST during start-up cannot pause a game that has not been touched yet.
+        bool hadFocus = false;
         int frame = 0;
         Uint64 last = SDL_GetPerformanceCounter();
         const double freq = double(SDL_GetPerformanceFrequency());
@@ -184,6 +187,9 @@ int App::run(const AppOptions& opt) {
         // frames (never a lost or merged click), and each edge carries the exact spot where it happened.
         SDL_TouchID touchDev = 0;
         Pointer ptr{float(cfg::kW), float(cfg::kH)};
+        // One physical touch must produce one pointer event. Touch-mouse events are filtered by their device id, and on
+        // a phone a (real) mouse cannot move the pointer while a finger is down, so the two paths never fight.
+        auto mouseAllowed = [&](Uint32 which) { return which != SDL_TOUCH_MOUSEID && !(platform::isMobile() && ptr.tracking()); };
         bool perfOverlay = false;
         float frameMs[90] = {};
         int frameIdx = 0;
@@ -226,17 +232,20 @@ int App::run(const AppOptions& opt) {
                         }
                         break;
                     case SDL_MOUSEMOTION:
-                        if (e.motion.which != SDL_TOUCH_MOUSEID) ptr.mouseMove(float(e.motion.x), float(e.motion.y));
+                        hadFocus = true;
+                        if (mouseAllowed(e.motion.which)) ptr.mouseMove(float(e.motion.x), float(e.motion.y));
                         break;
                     case SDL_MOUSEBUTTONDOWN:
-                        if (e.button.button == SDL_BUTTON_LEFT && e.button.which != SDL_TOUCH_MOUSEID) ptr.mouseDown(float(e.button.x), float(e.button.y));
+                        hadFocus = true;
+                        if (e.button.button == SDL_BUTTON_LEFT && mouseAllowed(e.button.which)) ptr.mouseDown(float(e.button.x), float(e.button.y));
                         break;
                     case SDL_MOUSEBUTTONUP:
-                        if (e.button.button == SDL_BUTTON_LEFT && e.button.which != SDL_TOUCH_MOUSEID) ptr.mouseUp(float(e.button.x), float(e.button.y));
+                        if (e.button.button == SDL_BUTTON_LEFT && mouseAllowed(e.button.which)) ptr.mouseUp(float(e.button.x), float(e.button.y));
                         break;
                     case SDL_FINGERDOWN:
                     case SDL_FINGERMOTION:
                     case SDL_FINGERUP: {
+                        hadFocus = true;
                         float lx, ly;
                         c.gfx.windowToLogical(e.tfinger.x, e.tfinger.y, lx, ly);
                         touchDev = e.tfinger.touchId;
@@ -254,6 +263,7 @@ int App::run(const AppOptions& opt) {
                         }
                         break;
                     case SDL_KEYDOWN:
+                        hadFocus = true;
                         if (e.key.repeat) break;
                         switch (e.key.keysym.scancode) {
                             case SDL_SCANCODE_ESCAPE:
