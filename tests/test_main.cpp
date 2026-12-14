@@ -1279,6 +1279,117 @@ TEST(touch_desktop_buttons_keep_exact_hit_areas) {
 }
 
 
+// A widget that appears or disappears between the press frame and the release frame shifts the call-order index of
+// every later widget. The tap must still reach the button it started on (before v2.0.1 it was silently dropped, which
+// is what "press the button several times" feels like on a phone).
+TEST(touch_tap_survives_a_widget_added_between_press_and_release) {
+    Finger f;
+    bool showExtra = false;
+    auto body = [&] {
+        if (showExtra) f.ctx.ui.button("X", 20, 380, 60, 20);  // a row that was not there on the press frame
+        return f.ctx.ui.button("target", 20, 200, 100, 24);
+    };
+    bool clicked = false;
+    f.frame(true, true, false, 70, 212, [&] { (void)body(); });
+    showExtra = true;
+    f.frame(false, true, false, 70, 212, [&] { (void)body(); });
+    f.frame(false, false, true, 70, 212, [&] { clicked = body(); });
+    CHECK(clicked);
+}
+
+// A press inside a visible button always belongs to that button, never to the invisible touch margin of a neighbour.
+TEST(touch_visible_button_wins_over_a_neighbours_margin) {
+    Finger f;
+    int hit = 0;
+    auto two = [&] {
+        const bool big = f.ctx.ui.button("big", 20, 100, 200, 30);    // visible 100..130, margin 98..132
+        const bool small = f.ctx.ui.button("small", 20, 140, 40, 10);  // visible 140..150, margin reaches up to 128
+        if (big) hit = 1;
+        if (small) hit = 2;
+        return big || small;
+    };
+    hit = 0;
+    f.tap(30, 129, 30, 129, two);  // on the big button, inside the small one's margin as well
+    CHECK(hit == 1);
+    hit = 0;
+    f.tap(30, 137, 30, 137, two);  // in the gap: the small button's visible area is nearer than the big one's
+    CHECK(hit == 2);
+}
+
+// The game HUD pause icon (238, 8, 24x24) and the pause panel below it, through the real Ui.
+TEST(touch_pause_button_opens_the_pause_panel_with_one_tap) {
+    Finger f;
+    bool paused = false;
+    auto hud = [&] {
+        if (f.ctx.ui.iconButton(IconId::Pause, 238, 8, 24, 24, !paused, false)) paused = true;
+        return paused;
+    };
+    CHECK(f.tap(250, 20, 250, 20, hud));  // dead centre of the visible icon
+    CHECK(paused);
+    paused = false;
+    CHECK(!f.tap(250, 60, 250, 60, hud));  // below its touch area: no pause
+    CHECK(!paused);
+}
+
+TEST(touch_pause_tap_does_not_also_click_resume) {
+    Finger f;
+    bool paused = false, resumed = false;
+    auto body = [&] {  // what the game draws: HUD, then the panel the pause click opened in the same frame
+        bool hudClick = f.ctx.ui.iconButton(IconId::Pause, 238, 8, 24, 24, !paused, false);
+        if (hudClick) paused = true;
+        if (paused && f.ctx.ui.button("resume", 70, 214, 130, 24, true, true, BtnStyle::Primary)) resumed = true;
+        return hudClick || resumed;
+    };
+    f.frame(true, true, false, 250, 20, [&] { (void)body(); });
+    f.frame(false, false, true, 250, 20, [&] { (void)body(); });
+    CHECK(paused);
+    CHECK(!resumed);
+    // Resume itself answers one tap (press, then release).
+    bool click = false;
+    f.frame(true, true, false, 135, 226, [&] { (void)body(); });
+    f.frame(false, false, true, 135, 226, [&] { click = body(); });
+    CHECK(resumed && click);
+}
+
+// Touch/tap coordinates are a fraction of the window; hit testing is in logical 270x480 pixels. The mapping must undo
+// the letterbox exactly, for phone aspect ratios, exact fits and integer scaling.
+TEST(gfx_touch_mapping_undoes_the_letterbox) {
+    float lx = 0, ly = 0;
+    // 9:16 exact fit (desktop 2x): no bars, centre maps to the centre.
+    Gfx::mapOutputToLogical(0.5f, 0.5f, 540, 960, false, lx, ly);
+    CHECK(std::fabs(lx - 135.f) < 0.01f && std::fabs(ly - 240.f) < 0.01f);
+    // Tall phone screen 1080x2400: scale 4, 240 px bars top and bottom (layout is not stretched).
+    Gfx::mapOutputToLogical(0.5f, 0.5f, 1080, 2400, false, lx, ly);
+    CHECK(std::fabs(lx - 135.f) < 0.01f && std::fabs(ly - 240.f) < 0.01f);
+    Gfx::mapOutputToLogical(0.5f, 0.1f, 1080, 2400, false, lx, ly);  // top edge of the logical screen
+    CHECK(std::fabs(ly) < 0.01f);
+    Gfx::mapOutputToLogical(0.5f, 0.05f, 1080, 2400, false, lx, ly);  // inside the top bar: above the screen
+    CHECK(ly < 0.f && ly > -31.f);
+    Gfx::mapOutputToLogical(0.25f, 0.05f, 1080, 2400, false, lx, ly);
+    CHECK(std::fabs(lx - 67.5f) < 0.01f);  // horizontal position is unaffected by the vertical bars
+    // Integer scaling: 1000x1000 floors the 2.08 scale to 2, so the screen is 540x960 with 230 px side bars.
+    Gfx::mapOutputToLogical(0.5f, 0.5f, 1000, 1000, true, lx, ly);
+    CHECK(std::fabs(lx - 135.f) < 0.01f && std::fabs(ly - 240.f) < 0.01f);
+    // No renderer output yet: treat the window as exactly the logical screen.
+    Gfx::mapOutputToLogical(0.5f, 0.5f, 0, 0, false, lx, ly);
+    CHECK(std::fabs(lx - 135.f) < 0.01f && std::fabs(ly - 240.f) < 0.01f);
+    // Round trip: a button centre drawn on screen maps back to its own logical position at many sizes/densities.
+    const int sizes[][2] = {{270, 480}, {540, 960}, {1080, 1920}, {1080, 2400}, {1440, 2560}, {720, 1600}, {1600, 1000}};
+    for (const auto& s : sizes) {
+        for (const bool integer : {false, true}) {
+            const Gfx::Letterbox lb = Gfx::letterbox(s[0], s[1], integer);
+            for (float px : {8.f, 135.f, 238.f}) {
+                for (float py : {8.f, 240.f, 470.f}) {
+                    const float nx = (lb.x + px * lb.scale) / float(s[0]);
+                    const float ny = (lb.y + py * lb.scale) / float(s[1]);
+                    Gfx::mapOutputToLogical(nx, ny, s[0], s[1], integer, lx, ly);
+                    CHECK(std::fabs(lx - px) < 0.02f && std::fabs(ly - py) < 0.02f);
+                }
+            }
+        }
+    }
+}
+
 TEST(platform_safety) {
     CHECK(platform::safeFileName("liq2048-result-123.png") == "liq2048-result-123.png");
     CHECK(platform::safeFileName("../../etc/passwd") == "etcpasswd");

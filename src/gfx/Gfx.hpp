@@ -43,6 +43,15 @@ public:
     // Done here, with the same maths as the renderer, so that touches never depend on the renderer's own event
     // conversion (which is briefly switched off while the letterbox bars are painted every frame).
     void windowToLogical(float nx, float ny, float& lx, float& ly) const;
+    // The logical screen inside the renderer output: its scale and the offset of its top-left corner (the letterbox
+    // bars are what is left over). Pure maths, no SDL calls, so the drawing and the input mapping cannot drift apart
+    // and both can be unit tested.
+    struct Letterbox {
+        float scale, x, y;
+    };
+    static Letterbox letterbox(int outW, int outH, bool integerScale);
+    // Same mapping as windowToLogical, from a normalised window point and an explicit output size.
+    static void mapOutputToLogical(float nx, float ny, int outW, int outH, bool integerScale, float& lx, float& ly);
     void present() { SDL_RenderPresent(r_); }
 
     // ---- primitives (coordinates are pixel-grid units, rounded to whole pixels) ----

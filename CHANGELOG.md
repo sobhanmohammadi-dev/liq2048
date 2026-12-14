@@ -5,6 +5,18 @@ All notable changes are documented here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Fixed
+- A tap could be lost when the set of widgets changed between the press frame and the lift frame (a row appearing, a
+  value that changes the page): buttons were matched by their draw order, which shifted. A press now belongs to the touch
+  area it started on, so a tap always reaches the button it was made on.
+- A press inside a visible button always wins over a neighbour's invisible touch margin, and in the gap between two
+  buttons the nearest visible one takes it. Before, a wide hit margin could steal a tap from the button under the finger.
+- One physical touch can no longer arrive twice: on a phone a mouse event cannot move the pointer while a finger is
+  tracked, and synthetic touch-mouse events stay filtered.
+- A lost window focus pauses the run again; the focus flag used to be armed only after a *second* focus gain.
+### Changed
+- The letterbox maths lives in one pure function (`Gfx::letterbox` / `Gfx::mapOutputToLogical`) used by both the bar
+  painting and the touch mapping, so hit testing cannot drift from the drawing. Covered by unit tests.
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for what is planned next.
 

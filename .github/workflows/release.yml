@@ -16,50 +16,145 @@ jobs:
   package:
     name: Package (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-15, windows-latest]
+
     steps:
       - uses: actions/checkout@v4
 
-      - name: Add Persian font to the package (SIL OFL, not stored in the repo)
+      # ==========================================
+      # Persian Font: Linux and macOS
+      # ==========================================
+
+      - name: Add Persian font to the package (Linux/macOS)
+        if: runner.os != 'Windows'
         shell: bash
         run: |
-          curl -sL -o vz.zip https://github.com/rastikerdar/vazirmatn/releases/download/v33.003/vazirmatn-v33.003.zip
+          curl -fL -o vz.zip https://github.com/rastikerdar/vazirmatn/releases/download/v33.003/vazirmatn-v33.003.zip
+
           unzip -j -o vz.zip fonts/ttf/Vazirmatn-Regular.ttf OFL.txt -d vz
+
           mkdir -p assets/fonts
+
           cp vz/Vazirmatn-Regular.ttf assets/fonts/fa.ttf
           cp vz/OFL.txt assets/fonts/LICENSE-vazirmatn.txt
+
+      # ==========================================
+      # Persian Font: Windows
+      # ==========================================
+
+      - name: Add Persian font to the package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest `
+            -Uri "https://github.com/rastikerdar/vazirmatn/releases/download/v33.003/vazirmatn-v33.003.zip" `
+            -OutFile "vz.zip"
+
+          New-Item -ItemType Directory -Force -Path "vz-temp" | Out-Null
+
+          Expand-Archive `
+            -Path "vz.zip" `
+            -DestinationPath "vz-temp" `
+            -Force
+
+          New-Item -ItemType Directory -Force -Path "assets/fonts" | Out-Null
+
+          Copy-Item `
+            "vz-temp/fonts/ttf/Vazirmatn-Regular.ttf" `
+            "assets/fonts/fa.ttf"
+
+          Copy-Item `
+            "vz-temp/OFL.txt" `
+            "assets/fonts/LICENSE-vazirmatn.txt"
+
+      # ==========================================
+      # Dependencies: Linux
+      # ==========================================
 
       - name: Install dependencies (Linux; SDL is built from source and linked statically)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev \
-            libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libdrm-dev libgbm-dev libegl1-mesa-dev \
-            libgl1-mesa-dev libasound2-dev libpulse-dev libudev-dev
+
+          sudo apt-get install -y ninja-build \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+            libxi-dev libxss-dev libxkbcommon-dev libwayland-dev \
+            wayland-protocols libdecor-0-dev libdrm-dev libgbm-dev \
+            libegl1-mesa-dev libgl1-mesa-dev libasound2-dev \
+            libpulse-dev libudev-dev
+
+      # ==========================================
+      # Dependencies: macOS
+      # ==========================================
+
       - name: Install dependencies (macOS)
         if: runner.os == 'macOS'
         run: brew install ninja
 
+      # ==========================================
+      # Configure: Linux
+      # ==========================================
+
       - name: Configure (Linux, static SDL)
         if: runner.os == 'Linux'
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DLIQ_FETCH_DEPS=ON -DCMAKE_POLICY_VERSION_MINIMUM="3.5"
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DLIQ_FETCH_DEPS=ON \
+            -DCMAKE_POLICY_VERSION_MINIMUM="3.5"
+
+      # ==========================================
+      # Configure: macOS
+      # ==========================================
+
       - name: Configure (macOS, universal arm64 + x86_64, static SDL)
         if: runner.os == 'macOS'
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DLIQ_FETCH_DEPS=ON -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_POLICY_VERSION_MINIMUM="3.5"
-      - name: "Configure (Windows, static SDL)"
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DLIQ_FETCH_DEPS=ON \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DCMAKE_POLICY_VERSION_MINIMUM="3.5"
+
+      # ==========================================
+      # Configure: Windows
+      # ==========================================
+
+      - name: Configure (Windows, static SDL)
         if: runner.os == 'Windows'
-        run: cmake -S . -B build -DLIQ_FETCH_DEPS=ON -DCMAKE_POLICY_VERSION_MINIMUM="3.5"
+        run: |
+          cmake -S . -B build `
+            -DLIQ_FETCH_DEPS=ON `
+            -DCMAKE_POLICY_VERSION_MINIMUM="3.5"
+
+      # ==========================================
+      # Build
+      # ==========================================
 
       - name: Build
         run: cmake --build build --config Release
+
+      # ==========================================
+      # Test
+      # ==========================================
+
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
 
+      # ==========================================
+      # Package
+      # ==========================================
+
       - name: Package
         run: cpack --config build/CPackConfig.cmake -C Release -B dist
+
+      # ==========================================
+      # Upload Artifacts
+      # ==========================================
 
       - uses: actions/upload-artifact@v4
         with:
@@ -68,6 +163,10 @@ jobs:
             dist/*.zip
             dist/*.tar.gz
 
+  # ==========================================
+  # Mobile Build
+  # ==========================================
+
   mobile:
     name: Mobile
     uses: ./.github/workflows/mobile.yml
@@ -75,17 +174,36 @@ jobs:
     with:
       version: ${{ github.ref_name }}
 
+  # ==========================================
+  # Publish GitHub Release
+  # ==========================================
+
   publish:
     needs: [package, mobile]
     runs-on: ubuntu-24.04
+
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
+
+      # ==========================================
+      # Checksums
+      # ==========================================
+
       - name: Checksums
-        run: cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS
+          cat SHA256SUMS
+
+      # ==========================================
+      # Publish Release
+      # ==========================================
+
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
