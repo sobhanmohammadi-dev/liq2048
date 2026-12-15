@@ -6,6 +6,11 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 ### Fixed
+- Phone touch positions were mapped twice: SDL's renderer rewrites touch events to fractions of the logical 270x480
+  viewport (clamped at its edges) when a logical size is set, and the game then removed the letterbox again. On a tall
+  phone that stretched touches vertically away from the centre, so the pause button at the top could not be tapped and
+  taps in the bars were lost. Touch input now uses the raw finger position (a fraction of the window) read before SDL's
+  rewrite, mapped once with our own letterbox maths.
 - A tap could be lost when the set of widgets changed between the press frame and the lift frame (a row appearing, a
   value that changes the page): buttons were matched by their draw order, which shifted. A press now belongs to the touch
   area it started on, so a tap always reaches the button it was made on.

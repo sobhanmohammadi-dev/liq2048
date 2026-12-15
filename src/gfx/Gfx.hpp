@@ -39,9 +39,9 @@ public:
     // Paints the window area outside the logical screen (phones taller than 9:16, wide desktop windows)
     // with the theme gradient, so the game always fills the whole display.
     void fillBars(const Theme& t);
-    // Maps a point given as a fraction of the window (0..1, as touch events report it) to logical 270x480 coordinates.
-    // Done here, with the same maths as the renderer, so that touches never depend on the renderer's own event
-    // conversion (which is briefly switched off while the letterbox bars are painted every frame).
+    // Maps a raw point given as a fraction of the whole window (0..1) to logical 270x480 coordinates (including
+    // the letterbox bars). Use the untouched finger position: SDL's renderer event watcher rewrites touch event
+    // coordinates to fractions of the logical viewport (clamped at its edges), so those must not be passed here.
     void windowToLogical(float nx, float ny, float& lx, float& ly) const;
     // The logical screen inside the renderer output: its scale and the offset of its top-left corner (the letterbox
     // bars are what is left over). Pure maths, no SDL calls, so the drawing and the input mapping cannot drift apart

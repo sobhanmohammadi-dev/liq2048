@@ -7,6 +7,9 @@
 #include <cmath>
 #include <cstdio>
 #include <deque>
+#include <mutex>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 #include <memory>
 
@@ -67,6 +70,77 @@ SceneId sceneFromName(const std::string& n, Ctx& c) {
     return SceneId::Menu;
 }
 
+// SDL's renderer has an event watcher that rewrites SDL_FINGER* coordinates into fractions of the logical
+// viewport (clamped at its edges) as soon as a logical size is set (SDL_RenderSetLogicalSize, which the game
+// uses every frame). Mapping those values again shifted every touch away from the screen centre - on a tall
+// phone a touch at the top of the logical screen landed above it, so the pause button could not be hit, and
+// touches in the letterbox bars were lost. The untouched finger position (a fraction of the whole window) is
+// still in SDL's touch state when the event is pushed, so this watcher copies it out before the event is read.
+struct RawTouch {
+    Uint32 type;
+    int64_t fingerId;
+    float nx, ny;
+    bool valid;
+};
+
+std::mutex gRawMutex;
+std::deque<RawTouch> gRawQueue;
+std::unordered_map<int64_t, std::pair<float, float>> gRawLast;
+
+const SDL_Finger* findFinger(SDL_TouchID touch, int64_t fingerId) {
+    for (int k = 0, n = SDL_GetNumTouchFingers(touch); k < n; ++k)
+        if (const SDL_Finger* f = SDL_GetTouchFinger(touch, k))
+            if (f->id == fingerId) return f;
+    return nullptr;
+}
+
+int SDLCALL rawTouchWatch(void*, SDL_Event* e) {
+    if (e->type != SDL_FINGERDOWN && e->type != SDL_FINGERMOTION && e->type != SDL_FINGERUP) return 1;
+    RawTouch r{e->type, e->tfinger.fingerId, e->tfinger.x, e->tfinger.y, false};
+    if (const SDL_Finger* f = findFinger(e->tfinger.touchId, e->tfinger.fingerId)) {
+        r.nx = f->x;
+        r.ny = f->y;
+        r.valid = true;
+    }
+    std::lock_guard<std::mutex> lock(gRawMutex);
+    if (gRawQueue.size() >= 64) gRawQueue.pop_front();
+    gRawQueue.push_back(r);
+    if (r.valid) gRawLast[r.fingerId] = {r.nx, r.ny};
+    return 1;
+}
+
+// Raw window-fraction position of a finger event, in the order the events were pushed.
+bool rawTouchFor(const SDL_Event& e, float& nx, float& ny) {
+    {
+        std::lock_guard<std::mutex> lock(gRawMutex);
+        for (size_t i = 0; i < gRawQueue.size(); ++i) {
+            const RawTouch& r = gRawQueue[i];
+            if (r.type != e.type || r.fingerId != e.tfinger.fingerId) continue;
+            gRawQueue.erase(gRawQueue.begin(), gRawQueue.begin() + long(i) + 1);
+            if (r.valid) {
+                nx = r.nx;
+                ny = r.ny;
+                return true;
+            }
+            break;
+        }
+        const auto it = gRawLast.find(e.tfinger.fingerId);
+        if (it != gRawLast.end()) {
+            nx = it->second.first;
+            ny = it->second.second;
+            return true;
+        }
+    }
+    if (const SDL_Finger* f = findFinger(e.tfinger.touchId, e.tfinger.fingerId)) {
+        nx = f->x;
+        ny = f->y;
+        return true;
+    }
+    nx = e.tfinger.x;  // last resort: may already be viewport-relative
+    ny = e.tfinger.y;
+    return false;
+}
+
 // Scripted input for headless captures: a drop every half second at varying x.
 void scriptedInput(Input& in, int frame) {
     if (frame % 30 == 5) {
@@ -93,6 +167,7 @@ int App::run(const AppOptions& opt) {
         return 1;
     }
     SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);  // optional: no gamepad support is not an error
+    SDL_AddEventWatch(rawTouchWatch, nullptr);    // keep the raw finger positions (see RawTouch above)
     Uint32 flags = SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
     if (platform::isMobile()) flags |= SDL_WINDOW_FULLSCREEN;
     int ww = shot ? cfg::kW * 2 : cfg::kW * 3, wh = shot ? cfg::kH * 2 : cfg::kH * 3 / 2 * 2;
@@ -246,8 +321,9 @@ int App::run(const AppOptions& opt) {
                     case SDL_FINGERMOTION:
                     case SDL_FINGERUP: {
                         hadFocus = true;
-                        float lx, ly;
-                        c.gfx.windowToLogical(e.tfinger.x, e.tfinger.y, lx, ly);
+                        float rnx = 0.f, rny = 0.f, lx = 0.f, ly = 0.f;
+                        rawTouchFor(e, rnx, rny);
+                        c.gfx.windowToLogical(rnx, rny, lx, ly);
                         touchDev = e.tfinger.touchId;
                         if (e.type == SDL_FINGERDOWN) ptr.fingerDown(e.tfinger.fingerId, lx, ly);
                         else if (e.type == SDL_FINGERMOTION) ptr.fingerMotion(e.tfinger.fingerId, lx, ly);
@@ -400,6 +476,7 @@ int App::run(const AppOptions& opt) {
         if (!shot) c.save.store();
         scene.reset();
     }
+    SDL_DelEventWatch(rawTouchWatch, nullptr);
     SDL_DestroyWindow(window);
     SDL_Quit();
     return exitCode;
